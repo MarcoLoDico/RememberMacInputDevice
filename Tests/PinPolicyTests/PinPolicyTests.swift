@@ -7,13 +7,14 @@ private func decide(
     pinnedPresent: Bool = true,
     current: String? = "airpods",
     justArrived: Bool = false,
+    bluetooth: Bool = false,
     paused: Bool = false,
     learn: Bool = true,
     enforce: Bool = false
 ) -> PinAction {
     PinPolicy.decide(
         pinnedUID: pinned, pinnedPresent: pinnedPresent, defaultUID: current,
-        defaultJustArrived: justArrived, paused: paused, learnManualChanges: learn, enforce: enforce
+        defaultJustArrived: justArrived, defaultIsBluetooth: bluetooth, paused: paused, learnManualChanges: learn, enforce: enforce
     )
 }
 
@@ -23,6 +24,16 @@ private func decide(
 
 @Test func manualSwitchIsAdopted() {
     #expect(decide(justArrived: false) == .adoptDefault)
+}
+
+@Test func switchToBluetoothIsUndoneEvenWithoutArrival() {
+    // AirPods auto-switching back from an iPhone: they never left the device list.
+    #expect(decide(justArrived: false, bluetooth: true) == .restorePinned)
+}
+
+@Test func pinnedBluetoothDeviceIsKept() {
+    // The user picked the AirPods in the app's menu: nothing to undo.
+    #expect(decide(pinned: "airpods", current: "airpods", bluetooth: true) == .none)
 }
 
 @Test func manualSwitchIsUndoneWhenLearningIsOff() {

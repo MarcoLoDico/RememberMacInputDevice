@@ -9,10 +9,15 @@ Mac's own microphone, so the AirPods stay in high-quality playback mode.
 
 ## How it decides
 
-- **A device that just connected and took over** is switched back to your saved device.
-- **A switch you make yourself** in Sound settings or Control Center, to a device
-  that was already connected, becomes your new saved device. Turn off
-  *Remember Changes Made in Sound Settings* in the menu to undo those too.
+- **A switch to a Bluetooth input** (AirPods, any Bluetooth headset) is always
+  switched back to your saved device. AirPods stay in the Mac's device list while
+  they are with your iPhone, so when automatic switching brings them back there
+  is no way to tell that apart from a manual pick. To use a Bluetooth mic on
+  purpose, choose it from this app's menu, or pause the app.
+- **A device that just connected and took over** (a USB headset, say) is switched back too.
+- **A switch you make yourself** in Sound settings or Control Center, to a wired,
+  USB or built-in device that was already connected, becomes your new saved device.
+  Turn off *Remember Changes Made in Sound Settings* in the menu to undo those too.
 - **When your saved device is unplugged**, macOS picks a fallback and the app leaves
   it alone. Your choice is kept and restored when the device comes back.
 - You can also pick the device directly from the menu bar icon.

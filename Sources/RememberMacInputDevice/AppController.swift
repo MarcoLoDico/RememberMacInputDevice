@@ -72,6 +72,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pinnedPresent: pinned != nil,
             defaultUID: current?.uid,
             defaultJustArrived: current.map { arrivals.justArrived($0.uid, now: now) } ?? false,
+            defaultIsBluetooth: current?.isBluetooth ?? false,
             paused: paused,
             learnManualChanges: learnManualChanges,
             enforce: enforce

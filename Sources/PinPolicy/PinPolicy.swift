@@ -13,17 +13,21 @@ public enum PinAction: Equatable, Sendable {
 public enum PinPolicy {
     /// Decides how to react to the current state.
     ///
-    /// The rule: a device that macOS switches to because it just connected
-    /// (AirPods, a Bluetooth headset) is undone. A switch to a device that was
-    /// already connected is the user's own choice, made in Sound settings or
+    /// The rule: a switch macOS makes on its own is undone. That covers any
+    /// switch to a Bluetooth input, and a switch to a device that just connected.
+    /// Bluetooth is judged by kind rather than by arrival because AirPods stay in
+    /// the Mac's device list while they are with another device: when automatic
+    /// switching brings them back, nothing "connects", the default just changes.
+    /// Any other switch is the user's own choice, made in Sound settings or
     /// Control Center, and becomes the new pinned device when `learnManualChanges`
-    /// is on.
+    /// is on. To use a Bluetooth mic on purpose, pick it in the app's menu.
     ///
     /// - Parameters:
     ///   - pinnedUID: the device to keep, or nil if none is pinned yet.
     ///   - pinnedPresent: whether that device is connected right now.
     ///   - defaultUID: the current default input, or nil if there is none.
     ///   - defaultJustArrived: whether the current default connected moments ago.
+    ///   - defaultIsBluetooth: whether the current default is a Bluetooth device.
     ///   - paused: the user paused the app.
     ///   - learnManualChanges: adopt manual switches instead of undoing them.
     ///   - enforce: always restore (used once at launch, when there is no history).
@@ -32,6 +36,7 @@ public enum PinPolicy {
         pinnedPresent: Bool,
         defaultUID: String?,
         defaultJustArrived: Bool,
+        defaultIsBluetooth: Bool,
         paused: Bool,
         learnManualChanges: Bool,
         enforce: Bool
@@ -44,7 +49,7 @@ public enum PinPolicy {
         }
         guard let defaultUID else { return .restorePinned }
         if defaultUID == pinnedUID { return .none }
-        if defaultJustArrived || enforce || !learnManualChanges { return .restorePinned }
+        if defaultJustArrived || defaultIsBluetooth || enforce || !learnManualChanges { return .restorePinned }
         return .adoptDefault
     }
 }

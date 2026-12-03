@@ -7,6 +7,7 @@ struct InputDevice: Equatable {
     let uid: String
     let name: String
     let isBuiltIn: Bool
+    let isBluetooth: Bool
 }
 
 /// Thin wrappers over the CoreAudio HAL calls this app needs.
@@ -23,11 +24,14 @@ enum Audio {
     static func inputDevices() -> [InputDevice] {
         allDeviceIDs().compactMap { id in
             guard hasInputStreams(id), let uid = string(id, kAudioDevicePropertyDeviceUID) else { return nil }
+            let transport = transportType(id)
             return InputDevice(
                 id: id,
                 uid: uid,
                 name: string(id, kAudioObjectPropertyName) ?? uid,
-                isBuiltIn: transportType(id) == kAudioDeviceTransportTypeBuiltIn
+                isBuiltIn: transport == kAudioDeviceTransportTypeBuiltIn,
+                isBluetooth: transport == kAudioDeviceTransportTypeBluetooth
+                    || transport == kAudioDeviceTransportTypeBluetoothLE
             )
         }
     }
