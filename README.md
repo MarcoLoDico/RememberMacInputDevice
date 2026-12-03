@@ -9,21 +9,31 @@ Mac's own microphone, so the AirPods stay in high-quality playback mode.
 
 ## How it decides
 
-- **A switch to a Bluetooth input** (AirPods, any Bluetooth headset) is always
-  switched back to your saved device. AirPods stay in the Mac's device list while
-  they are with your iPhone, so when automatic switching brings them back there
-  is no way to tell that apart from a manual pick. To use a Bluetooth mic on
-  purpose, choose it from this app's menu, or pause the app.
+- **Choosing AirPods as your output** (in Control Center or Sound settings) still
+  sends sound to them. If macOS also moves the input to them, only that part is
+  undone, so they stay in high-quality mode.
+- **A switch to a mic that isn't wired** is always undone: Bluetooth headsets,
+  an iPhone mic over Continuity, AirPlay, and virtual mics such as Krisp or Teams.
+  macOS and other apps switch to these on their own, and AirPods even stay in the
+  Mac's device list while they are with your iPhone, so these switches can't be
+  told apart from a manual pick.
 - **A device that just connected and took over** (a USB headset, say) is switched back too.
-- **A switch you make yourself** in Sound settings or Control Center, to a wired,
-  USB or built-in device that was already connected, becomes your new saved device.
-  Turn off *Remember Changes Made in Sound Settings* in the menu to undo those too.
+- **A switch you make yourself** in Sound settings to a wired or built-in mic that
+  was already connected becomes your new saved device. The menu then offers
+  *Go Back to …* in case it wasn't you. Turn off
+  *Remember Wired Mics Picked in Sound Settings* to undo those switches too.
 - **When your saved device is unplugged**, macOS picks a fallback and the app leaves
   it alone. Your choice is kept and restored when the device comes back.
-- You can also pick the device directly from the menu bar icon.
+- **To use a Bluetooth mic on purpose** (AirPods for a call), choose it from this
+  app's menu, or pause the app. With a Bluetooth mic chosen the app stays hands-off
+  and lets macOS decide when to use it, so it never pulls the AirPods back from
+  another device.
+- **If another app keeps changing the input**, the app stops after 5 switches in
+  10 seconds, shows a warning icon, and tries again a minute later.
 
-The saved device is stored by its CoreAudio UID, which stays the same across
-reconnects and reboots.
+On first launch it saves the Mac's own microphone, or another wired one if there
+is none; never a Bluetooth mic. The saved device is stored by its CoreAudio UID,
+which stays the same across reconnects and reboots.
 
 ## Install
 

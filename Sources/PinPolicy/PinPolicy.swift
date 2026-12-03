@@ -13,44 +13,62 @@ public enum PinAction: Equatable, Sendable {
 public enum PinPolicy {
     /// Decides how to react to the current state.
     ///
-    /// The rule: a switch macOS makes on its own is undone. That covers any
-    /// switch to a Bluetooth input, and a switch to a device that just connected.
-    /// Bluetooth is judged by kind rather than by arrival because AirPods stay in
-    /// the Mac's device list while they are with another device: when automatic
-    /// switching brings them back, nothing "connects", the default just changes.
-    /// Any other switch is the user's own choice, made in Sound settings or
-    /// Control Center, and becomes the new pinned device when `learnManualChanges`
-    /// is on. To use a Bluetooth mic on purpose, pick it in the app's menu.
+    /// The rules:
+    /// - A switch to a device that just connected is undone.
+    /// - A switch to a device that is not wired (Bluetooth, an iPhone mic over
+    ///   Continuity, AirPlay, virtual and aggregate devices) is undone. macOS and
+    ///   other apps make these switches on their own, and some of these devices
+    ///   stay in the device list while they are away (AirPods with an iPhone),
+    ///   so a switch to them cannot be told apart from a manual one.
+    /// - A switch to a wired or built-in device that was already connected is the
+    ///   user's own choice and becomes the pinned device when `learnManualChanges`
+    ///   is on.
+    /// - When the pinned device itself is Bluetooth, the app stays hands-off:
+    ///   it may be listed while it is with another device, so forcing it could
+    ///   pull it back from that device, and a switch away from it may only be
+    ///   macOS falling back after it left.
     ///
     /// - Parameters:
     ///   - pinnedUID: the device to keep, or nil if none is pinned yet.
-    ///   - pinnedPresent: whether that device is connected right now.
+    ///   - pinnedPresent: whether that device is in the device list right now.
+    ///   - pinnedIsBluetooth: whether that device is Bluetooth.
     ///   - defaultUID: the current default input, or nil if there is none.
     ///   - defaultJustArrived: whether the current default connected moments ago.
-    ///   - defaultIsBluetooth: whether the current default is a Bluetooth device.
+    ///   - defaultIsWired: whether the current default is built in or connected by cable.
     ///   - paused: the user paused the app.
     ///   - learnManualChanges: adopt manual switches instead of undoing them.
-    ///   - enforce: always restore (used once at launch, when there is no history).
+    ///   - enforce: always restore (at launch, after unpausing, after a cooldown).
     public static func decide(
         pinnedUID: String?,
         pinnedPresent: Bool,
+        pinnedIsBluetooth: Bool,
         defaultUID: String?,
         defaultJustArrived: Bool,
-        defaultIsBluetooth: Bool,
+        defaultIsWired: Bool,
         paused: Bool,
         learnManualChanges: Bool,
         enforce: Bool
     ) -> PinAction {
-        guard !paused, let pinnedUID, pinnedPresent else {
-            // Paused, nothing pinned, or the pinned device is unplugged. In the
-            // last case macOS falls back to some other input, and that fallback
-            // is not a choice the user made, so it is not adopted either.
+        guard !paused, let pinnedUID, pinnedPresent, !pinnedIsBluetooth else {
+            // Paused, nothing pinned, the pinned device is unplugged, or it is
+            // Bluetooth. When it is unplugged macOS falls back to some other
+            // input, and that fallback is not a choice the user made, so it is
+            // not adopted either.
             return .none
         }
         guard let defaultUID else { return .restorePinned }
         if defaultUID == pinnedUID { return .none }
-        if defaultJustArrived || defaultIsBluetooth || enforce || !learnManualChanges { return .restorePinned }
+        if defaultJustArrived || !defaultIsWired || enforce || !learnManualChanges { return .restorePinned }
         return .adoptDefault
+    }
+
+    /// The device to pin when nothing is pinned yet: the Mac's own microphone,
+    /// else another wired one. Never a Bluetooth or virtual device, which would
+    /// make the app force exactly what it exists to prevent.
+    public static func initialChoice<D>(
+        _ devices: [D], isBuiltIn: (D) -> Bool, isWired: (D) -> Bool
+    ) -> D? {
+        devices.first(where: isBuiltIn) ?? devices.first(where: isWired)
     }
 }
 
@@ -59,8 +77,7 @@ public struct ArrivalTracker: Sendable {
     private var known: Set<String>?
     private var arrivals: [String: Date] = [:]
     /// How long after connecting a device still counts as "just arrived".
-    /// Bluetooth devices can take a few seconds between appearing and macOS
-    /// switching to them.
+    /// Devices can take a few seconds between appearing and macOS switching to them.
     public let window: TimeInterval
 
     public init(window: TimeInterval = 10) {
@@ -80,5 +97,47 @@ public struct ArrivalTracker: Sendable {
     public func justArrived(_ uid: String, now: Date) -> Bool {
         guard let at = arrivals[uid] else { return false }
         return now.timeIntervalSince(at) < window
+    }
+}
+
+/// Stops a tug-of-war with another app that keeps setting the input.
+///
+/// Each switch back is allowed until `limit` of them happen within `window`;
+/// then switching back stops for `cooldown`.
+public struct RestoreLimiter: Sendable {
+    public let limit: Int
+    public let window: TimeInterval
+    public let cooldown: TimeInterval
+    private var recent: [Date] = []
+    public private(set) var blockedUntil: Date?
+
+    public init(limit: Int = 5, window: TimeInterval = 10, cooldown: TimeInterval = 60) {
+        self.limit = limit
+        self.window = window
+        self.cooldown = cooldown
+    }
+
+    /// Whether a switch back may happen now; records it if so.
+    public mutating func allow(now: Date) -> Bool {
+        if let blockedUntil {
+            if now < blockedUntil { return false }
+            reset()
+        }
+        recent = recent.filter { now.timeIntervalSince($0) < window }
+        if recent.count >= limit {
+            blockedUntil = now.addingTimeInterval(cooldown)
+            return false
+        }
+        recent.append(now)
+        return true
+    }
+
+    public func isBlocked(now: Date) -> Bool {
+        blockedUntil.map { now < $0 } ?? false
+    }
+
+    public mutating func reset() {
+        recent = []
+        blockedUntil = nil
     }
 }

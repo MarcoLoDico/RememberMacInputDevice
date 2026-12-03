@@ -8,6 +8,9 @@ struct InputDevice: Equatable {
     let name: String
     let isBuiltIn: Bool
     let isBluetooth: Bool
+    /// Built in, or connected by a cable (USB, Thunderbolt, a display's mic...).
+    /// Only these are remembered when picked in Sound settings.
+    let isWired: Bool
 }
 
 /// Thin wrappers over the CoreAudio HAL calls this app needs.
@@ -21,8 +24,17 @@ enum Audio {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    static func inputDevices() -> [InputDevice] {
-        allDeviceIDs().compactMap { id in
+    private static let wiredTransports: Set<UInt32> = [
+        kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeUSB,
+        kAudioDeviceTransportTypeFireWire, kAudioDeviceTransportTypePCI,
+        kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypeHDMI,
+        kAudioDeviceTransportTypeDisplayPort,
+    ]
+
+    /// The connected input devices, or nil if the device list could not be read.
+    static func inputDevices() -> [InputDevice]? {
+        guard let ids = allDeviceIDs() else { return nil }
+        return ids.compactMap { id in
             guard hasInputStreams(id), let uid = string(id, kAudioDevicePropertyDeviceUID) else { return nil }
             let transport = transportType(id)
             return InputDevice(
@@ -31,7 +43,8 @@ enum Audio {
                 name: string(id, kAudioObjectPropertyName) ?? uid,
                 isBuiltIn: transport == kAudioDeviceTransportTypeBuiltIn,
                 isBluetooth: transport == kAudioDeviceTransportTypeBluetooth
-                    || transport == kAudioDeviceTransportTypeBluetoothLE
+                    || transport == kAudioDeviceTransportTypeBluetoothLE,
+                isWired: transport.map(wiredTransports.contains) ?? false
             )
         }
     }
@@ -64,12 +77,12 @@ enum Audio {
 
     // MARK: - Property helpers
 
-    private static func allDeviceIDs() -> [AudioDeviceID] {
+    private static func allDeviceIDs() -> [AudioDeviceID]? {
         var addr = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr else { return [] }
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr else { return nil }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return nil }
         // The list can shrink between the two calls; trust the size returned last.
         return Array(ids.prefix(Int(size) / MemoryLayout<AudioDeviceID>.size))
     }
