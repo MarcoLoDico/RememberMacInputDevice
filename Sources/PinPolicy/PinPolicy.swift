@@ -141,3 +141,31 @@ public struct RestoreLimiter: Sendable {
         blockedUntil = nil
     }
 }
+
+/// Spotting an app that records from a Bluetooth mic directly, bypassing the
+/// Mac's input setting (Discord, Zoom or Meet with their own mic choice).
+public enum DirectUse {
+    /// Whether to warn that `device` is recording outside the Mac's input setting.
+    /// No warning while paused or when a Bluetooth mic was chosen on purpose.
+    public static func shouldWarn(
+        deviceIsBluetooth: Bool,
+        deviceIsPinned: Bool,
+        deviceIsRecording: Bool,
+        pinnedIsBluetooth: Bool,
+        paused: Bool
+    ) -> Bool {
+        deviceIsBluetooth && deviceIsRecording && !deviceIsPinned && !pinnedIsBluetooth && !paused
+    }
+
+    /// The app a recording process belongs to, from its bundle ID.
+    ///
+    /// Recording often happens in a helper (`com.hnc.Discord.helper.Renderer`),
+    /// so this finds the app whose bundle ID is the longest prefix of it.
+    /// - Parameter apps: bundle ID and name of each running regular app.
+    public static func appName(forBundleID bundleID: String, among apps: [(bundleID: String, name: String)]) -> String? {
+        apps
+            .filter { bundleID == $0.bundleID || bundleID.hasPrefix($0.bundleID + ".") }
+            .max { $0.bundleID.count < $1.bundleID.count }?
+            .name
+    }
+}

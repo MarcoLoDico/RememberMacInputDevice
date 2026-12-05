@@ -28,6 +28,11 @@ Mac's own microphone, so the AirPods stay in high-quality playback mode.
   app's menu, or pause the app. With a Bluetooth mic chosen the app stays hands-off
   and lets macOS decide when to use it, so it never pulls the AirPods back from
   another device.
+- **If an app records from a Bluetooth mic directly** because its own mic setting
+  points at it (Discord, Zoom, Meet), the Mac's input setting doesn't apply and
+  this app can't change it. The menu bar icon changes and the menu names the app,
+  so you know to set its mic to your Mac's mic or "Default". Naming the app needs
+  macOS 14.2 or later.
 - **If another app keeps changing the input**, the app stops after 5 switches in
   10 seconds, shows a warning icon, and tries again a minute later.
 

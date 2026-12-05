@@ -68,14 +68,74 @@ enum Audio {
     /// input changes. Delivering on the main queue matters: the handler touches AppKit.
     static func observeChanges(_ handler: @escaping @MainActor () -> Void) {
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
-            var addr = address(selector)
-            AudioObjectAddPropertyListenerBlock(system, &addr, DispatchQueue.main) { _, _ in
-                MainActor.assumeIsolated { handler() }
-            }
+            addListener(system, selector, handler)
         }
     }
 
+    /// Calls `handler` on the main queue when any process starts or stops
+    /// recording or playing on `id`. Keep the result to remove the listener.
+    static func observeRunning(_ id: AudioDeviceID, _ handler: @escaping @MainActor () -> Void) -> AudioObjectPropertyListenerBlock {
+        addListener(id, kAudioDevicePropertyDeviceIsRunningSomewhere, handler)
+    }
+
+    static func stopObservingRunning(_ id: AudioDeviceID, _ block: @escaping AudioObjectPropertyListenerBlock) {
+        var addr = address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        // Fails harmlessly when the device is already gone.
+        AudioObjectRemovePropertyListenerBlock(id, &addr, DispatchQueue.main, block)
+    }
+
+    /// Whether any process is recording from or playing to `id`. For an
+    /// input-only device, such as the AirPods' mic, that means recording.
+    static func isRunningSomewhere(_ id: AudioDeviceID) -> Bool {
+        var addr = address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr && value != 0
+    }
+
+    /// Bundle IDs of the processes recording from `id`. Empty before macOS 14.2,
+    /// which added per-process audio information.
+    static func bundleIDsRecording(from id: AudioDeviceID) -> [String] {
+        guard #available(macOS 14.2, *) else { return [] }
+        return objectList(system, kAudioHardwarePropertyProcessObjectList).compactMap { process in
+            var runAddr = address(kAudioProcessPropertyIsRunningInput)
+            var running: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(process, &runAddr, 0, nil, &size, &running) == noErr, running != 0,
+                  objectList(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput).contains(id)
+            else { return nil }
+            return string(process, kAudioProcessPropertyBundleID)
+        }
+    }
+
+    @discardableResult
+    private static func addListener(
+        _ object: AudioObjectID,
+        _ selector: AudioObjectPropertySelector,
+        _ handler: @escaping @MainActor () -> Void
+    ) -> AudioObjectPropertyListenerBlock {
+        var addr = address(selector)
+        let block: AudioObjectPropertyListenerBlock = { _, _ in
+            MainActor.assumeIsolated { handler() }
+        }
+        AudioObjectAddPropertyListenerBlock(object, &addr, DispatchQueue.main, block)
+        return block
+    }
+
     // MARK: - Property helpers
+
+    private static func objectList(
+        _ object: AudioObjectID,
+        _ selector: AudioObjectPropertySelector,
+        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> [AudioObjectID] {
+        var addr = address(selector, scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
 
     private static func allDeviceIDs() -> [AudioDeviceID]? {
         var addr = address(kAudioHardwarePropertyDevices)

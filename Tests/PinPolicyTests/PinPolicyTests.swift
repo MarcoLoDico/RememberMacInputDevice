@@ -168,3 +168,54 @@ private func initial(_ devices: [Dev]) -> String? {
         #expect(ok)
     }
 }
+
+// MARK: - DirectUse
+
+private func warn(
+    bluetooth: Bool = true, pinned: Bool = false, recording: Bool = true,
+    pinnedBluetooth: Bool = false, paused: Bool = false
+) -> Bool {
+    DirectUse.shouldWarn(
+        deviceIsBluetooth: bluetooth, deviceIsPinned: pinned, deviceIsRecording: recording,
+        pinnedIsBluetooth: pinnedBluetooth, paused: paused
+    )
+}
+
+@Test func warnsWhenAppRecordsFromAirPodsDirectly() {
+    #expect(warn())
+}
+
+@Test func noWarningWhenNothingRecords() {
+    #expect(!warn(recording: false))
+}
+
+@Test func noWarningForWiredMics() {
+    #expect(!warn(bluetooth: false))
+}
+
+@Test func noWarningWhenBluetoothMicWasChosen() {
+    #expect(!warn(pinned: true, pinnedBluetooth: true))
+    // Chose one Bluetooth mic, another one records: still hands-off.
+    #expect(!warn(pinnedBluetooth: true))
+}
+
+@Test func noWarningWhilePaused() {
+    #expect(!warn(paused: true))
+}
+
+@Test func helperProcessMapsToItsApp() {
+    let apps = [(bundleID: "com.hnc.Discord", name: "Discord"), (bundleID: "us.zoom.xos", name: "zoom.us")]
+    #expect(DirectUse.appName(forBundleID: "com.hnc.Discord.helper.Renderer", among: apps) == "Discord")
+    #expect(DirectUse.appName(forBundleID: "us.zoom.xos", among: apps) == "zoom.us")
+}
+
+@Test func appNameNeedsWholeComponentMatch() {
+    // "com.hnc.Discordant" is not part of "com.hnc.Discord".
+    let apps = [(bundleID: "com.hnc.Discord", name: "Discord")]
+    #expect(DirectUse.appName(forBundleID: "com.hnc.Discordant", among: apps) == nil)
+}
+
+@Test func appNamePrefersMostSpecificApp() {
+    let apps = [(bundleID: "com.google", name: "Google thing"), (bundleID: "com.google.Chrome", name: "Google Chrome")]
+    #expect(DirectUse.appName(forBundleID: "com.google.Chrome.helper", among: apps) == "Google Chrome")
+}
